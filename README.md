@@ -265,6 +265,50 @@ const shown  = await page.getByRole('link').allInnerTexts();     // string[] (vi
 | `inputValue()` | The current value of an input or select |
 | `page.title()` / `page.url()` | Page title / current URL |
 
+### `textContent` vs `innerText` in detail
+
+`textContent()` / `allTextContents()` read the DOM property `element.textContent`. `innerText()` / `allInnerTexts()` read `element.innerText`.
+
+| | `textContent` | `innerText` |
+|---|---|---|
+| Hidden child text (`display:none`, `visibility:hidden`) | **Included** | **Excluded** |
+| `<script>` / `<style>` inside the element | Included | Excluded |
+| CSS `text-transform: uppercase` | Ignored (source text) | Applied (what the user sees) |
+| Whitespace and line breaks | Raw from the HTML (indentation, newlines) | As rendered; `<br>` and block elements become `\n` |
+| Speed | Faster, no layout needed | Slightly slower, triggers layout |
+
+```html
+<a href="#">
+    Home
+    <span style="display:none">(secret)</span>
+    <span style="text-transform:uppercase">page</span>
+</a>
+```
+- `allTextContents()` → `["\n    Home\n    (secret)\n    page\n"]`
+- `allInnerTexts()` → `["Home PAGE"]`
+
+For a plain `<h1>Register Account</h1>` both give `"Register Account"`. The only likely difference is extra whitespace from `textContent()`.
+
+### Single vs all
+
+| | `textContent()` / `innerText()` | `allTextContents()` / `allInnerTexts()` |
+|---|---|---|
+| Waits for the element | **Yes**, auto-waits until attached | **No**, returns `[]` right away if nothing matches yet |
+| More than one match | **Throws** a strict mode violation | Returns every match |
+| Return type | `textContent()` → `string \| null`, `innerText()` → `string` | `string[]` |
+
+```ts
+const heading = page.getByRole('heading', { name: 'Register Account', level: 1 });
+await heading.textContent();   // may include extra spaces → use .trim()
+await heading.innerText();     // visible text
+await expect(heading).toHaveText('Register Account'); // best: normalizes whitespace and retries
+```
+
+- `{ includeHidden: false }` on `getByRole` filters **which elements** match (hidden links are skipped). It does not remove hidden text *inside* a visible element. It's also the default, so you can leave it out.
+- Before using `all...()`, wait for the elements (e.g. `await expect(locator.first()).toBeVisible()`), or assert with `expect(locator).toHaveText([...])`, which retries.
+
+**Interview line:** *"`innerText` is what the user sees, because it respects CSS and hides hidden text. `textContent` is the raw DOM text, hidden parts and whitespace included. The single versions auto-wait and are strict; the `all` versions don't wait."*
+
 ---
 
 ## 8. Assertions
@@ -704,6 +748,8 @@ Each of these appears somewhere in my own code:
 | `browser.newContext()` without closing it | Ask for the `context` fixture, or call `await ctx.close()` |
 | Hard-coded absolute file paths in upload tests | Keep test files in the project, e.g. `tests/data/`, and use relative paths |
 | `toHaveValue('India')` on a select | `toHaveValue` checks the option's **value** attribute (`'in'`), not its text |
+| `allInnerTexts()` / `allTextContents()` right after `goto`, getting `[]` | They don't wait. Wait for the first element first, or use `expect(locator).toHaveText([...])` |
+| Comparing `textContent()` output exactly and failing on spaces | `.trim()` it, use `innerText()`, or assert with `toHaveText()` |
 
 ---
 
